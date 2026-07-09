@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>📷 사진 선호도 투표</title>
+    <style>
+        :root { --bg-color: #f5f7fb; --card-bg: #ffffff; --text-color: #333333; --best-color: #4cd137; --hold-color: #fbc531; --out-color: #e84118; }
+        body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background-color: var(--bg-color); color: var(--text-color); margin: 0; padding: 15px; display: flex; flex-direction: column; align-items: center; }
+        .container { max-width: 500px; width: 100%; }
+        header { text-align: center; margin-bottom: 20px; }
+
+        /* 사진 등록 버튼 영역 */
+        .upload-section { background: #e1f0ff; color: #0056b3; padding: 20px; border-radius: 12px; font-size: 15px; font-weight: bold; margin-bottom: 20px; text-align: center; border: 2px dashed #007aff; cursor: pointer; }
+        .upload-section input { display: none; }
+
+        .name-section { background: var(--card-bg); padding: 15px; border-radius: 12px; box-shadow: 0 3px 6px rgba(0,0,0,0.05); margin-bottom: 20px; text-align: center; }
+        .name-section input { width: 80%; padding: 10px; border: 2px solid #ddd; border-radius: 8px; font-size: 16px; text-align: center; }
+
+        /* 투표 카드 (사진 + 버튼 일체형) */
+        .vote-card { background: var(--card-bg); border-radius: 12px; box-shadow: 0 3px 8px rgba(0,0,0,0.06); margin-bottom: 20px; overflow: hidden; display: flex; flex-direction: column; }
+        .card-header { font-size: 16px; font-weight: bold; padding: 12px 15px; color: #444; background: #fdfdfd; border-bottom: 1px solid #f0f0f0; }
+
+        /* 이미지 스타일 */
+        .photo-img { width: 100%; height: auto; max-height: 400px; object-fit: contain; background: #fafafa; display: none; }
+        .no-photo-msg { padding: 30px 15px; text-align: center; color: #999; font-size: 13px; background: #fdfdfd; }
+
+        .vote-options { display: flex; gap: 8px; padding: 15px; background: #fcfcfc; border-top: 1px solid #f5f5f5; }
+        .vote-btn { flex: 1; border: 1px solid #ddd; background: white; padding: 10px 0; border-radius: 8px; font-size: 14px; font-weight: bold; cursor: pointer; transition: all 0.1s ease; }
+
+        .vote-btn[data-type="best"].active { background: var(--best-color); color: white; border-color: var(--best-color); }
+        .vote-btn[data-type="hold"].active { background: var(--hold-color); color: white; border-color: var(--hold-color); }
+        .vote-btn[data-type="out"].active { background: var(--out-color); color: white; border-color: var(--out-color); }
+
+        .submit-btn { width: 100%; background: #007aff; color: white; border: none; padding: 15px; border-radius: 12px; font-size: 18px; font-weight: bold; cursor: pointer; box-shadow: 0 4px 6px rgba(0,122,255,0.3); margin-top: 15px; margin-bottom: 30px; }
+    </style>
+</head>
+<body>
+<div class="container">
+    <header>
+        <h1>📊 사진 선호도 투표</h1>
+    </header>
+
+    <!-- 주최자가 사진을 넣는 버튼 -->
+    <label class="upload-section" id="upload-label">
+        📁 여기에 투표할 사진들(약 45장)을 선택해 주세요!
+        <input type="file" id="photo-upload" multiple accept="image/*">
+    </label>
+
+    <div class="name-section">
+        <label style="display:block; margin-bottom:8px; font-weight:bold;">🗳️ 투표자 이름 입력</label>
+        <input type="text" id="voter-name" placeholder="이름을 입력하세요">
+    </div>
+
+    <!-- 사진과 투표가 표시될 공간 -->
+    <div id="vote-container"></div>
+
+    <button class="submit-btn" onclick="submitVote()">투표 완료 및 결과 복사</button>
+</div>
+
+<script>
+    const TOTAL_PHOTOS = 45; const voteResults = {}; const container = document.getElementById('vote-container');
+
+    // 뼈대 생성
+    for (let i = 1; i <= TOTAL_PHOTOS; i++) {
+        voteResults[i] = "미투표";
+        const card = document.createElement('div');
+        card.className = 'vote-card';
+        card.innerHTML = `
+            <div class="card-header">${i}번 사진</div>
+            <div class="no-photo-msg" id="msg-${i}">아직 사진이 등록되지 않았습니다.</div>
+            <img class="photo-img" id="img-${i}" alt="${i}번 사진">
+            <div class="vote-options">
+                <button class="vote-btn" data-photo="${i}" data-type="best" onclick="castVote(this)">베스트</button>
+                <button class="vote-btn" data-photo="${i}" data-type="hold" onclick="castVote(this)">보류</button>
+                <button class="vote-btn" data-photo="${i}" data-type="out" onclick="castVote(this)">아웃</button>
+            </div>
+        `;
+        container.appendChild(card);
+    }
+
+    // 사진 일괄 등록 처리
+    document.getElementById('photo-upload').addEventListener('change', function(e) {
+        const files = Array.from(e.target.files).filter(file => file.type.startsWith('image/'));
+        if (files.length === 0) return;
+
+        // 파일 이름 기준 정렬 (순서 꼬임 방지)
+        files.sort((a, b) => a.name.localeCompare(b.name, undefined, {numeric: true, sensitivity: 'base'}));
+
+        files.forEach((file, index) => {
+            if (index >= TOTAL_PHOTOS) return;
+            const photoNum = index + 1;
+            const reader = new FileReader();
+
+            reader.onload = function(event) {
+                const imgTag = document.getElementById(`img-${photoNum}`);
+                const msgTag = document.getElementById(`msg-${photoNum}`);
+                imgTag.src = event.target.result;
+                imgTag.style.display = 'block';
+                msgTag.style.display = 'none';
+            };
+            reader.readAsDataURL(file);
+        });
+
+        document.getElementById('upload-label').innerHTML = `✅ 총 ${Math.min(files.length, TOTAL_PHOTOS)}장의 사진이 정상 등록되었습니다!`;
+        document.getElementById('upload-label').style.background = '#e1ffeb';
+        document.getElementById('upload-label').style.borderColor = '#4cd137';
+    });
+
+    function castVote(button) {
+        const photoNum = button.getAttribute('data-photo'); const voteType = button.getAttribute('data-type'); const siblingButtons = button.parentElement.querySelectorAll('.vote-btn');
+        if (button.classList.contains('active')) { button.classList.remove('active'); voteResults[photoNum] = "미투표"; } 
+        else { siblingButtons.forEach(btn => btn.classList.remove('active')); button.classList.add('active'); voteResults[photoNum] = voteType === 'best' ? '베스트' : voteType === 'hold' ? '보류' : '아웃'; }
+    }
+
+    function submitVote() {
+        const name = document.getElementById('voter-name').value.trim(); if (!name) { alert('투표자 이름을 입력해주세요!'); return; }
+        let textResult = `📊 [사진 투표 결과] - 참여자: ${name}\n───────────────────\n`; let bestList = [], holdList = [], outList = [];
+        for (let i = 1; i <= TOTAL_PHOTOS; i++) { if (voteResults[i] === '베스트') bestList.push(i); if (voteResults[i] === '보류') holdList.push(i); if (voteResults[i] === '아웃') outList.push(i); }
+        textResult += `💚 베스트: ${bestList.join(', ') || '없음'}\n`; textResult += `💛 보 류: ${holdList.join(', ') || '없음'}\n`; textResult += `❤️ 아 웃: ${outList.join(', ') || '없음'}\n───────────────────\n`;
+        navigator.clipboard.writeText(textResult).then(() => { alert(`🎉 투표 결과가 복사되었습니다!\n단톡방에 [붙여넣기(Ctrl+V)] 해주세요.`); });
+    }
+</script>
+</body>
+</html>
